@@ -1,0 +1,25 @@
+Pertanyaan 1: mengapa ViewModel bertahan setelah rotasi, sedangkan Activity tidak?
+
+Pertanyaan 2: apa bedanya lifecycleScope dan viewModelScope pada modul ini?
+
+Pertanyaan 3: mengapa Repository tidak boleh mengembalikan ApiResponse langsung ke Activity?
+
+Jawaban 1:
+ViewModel disimpan di dalam ViewModelStore milik Activity/Fragment, bukan dibuat ulang bersama instance Activity. Ketika terjadi rotasi layar, Android menghancurkan (destroy) dan membuat ulang (recreate) Activity untuk menyesuaikan konfigurasi baru, tetapi ViewModelStore tetap dipertahankan oleh sistem. Oleh karena itu, objek ViewModel beserta state-nya (seperti data film yang sudah dimuat) tetap utuh dan tidak perlu melakukan permintaan HTTP ulang. Sebaliknya, Activity hanyalah komponen UI yang bersifat transient dan memang dirancang untuk dihancurkan saat perubahan konfigurasi.
+
+Jawaban 2:
+
+Perbedaan utamanya terletak pada siklus hidup (lifecycle) yang mengikat coroutine tersebut:
+
+lifecycleScope: Terikat pada siklus hidup Activity/Fragment. Coroutine akan dibatalkan secara otomatis ketika Activity dihancurkan (misalnya saat rotasi atau user menutup layar). Jika digunakan untuk memuat data, rotasi layar akan memutus proses pemuatan tersebut.
+
+viewModelScope: Terikat pada siklus hidup ViewModel. Coroutine hanya dibatalkan ketika ViewModel benar-benar dihapus dari memori (saat Activity selesai permanen via finish()). Karena ViewModel bertahan melewati rotasi, maka coroutine di dalamnya juga terus berjalan tanpa terputus, sehingga mencegah duplikasi permintaan HTTP saat rotasi.
+
+Jawaban 3 :
+Repository berfungsi sebagai satu-satunya pintu akses data dan lapisan abstraksi antara sumber data (API) dengan logika bisnis (ViewModel). Alasan utamanya adalah:
+
+Pemisahan Tanggung Jawab (Separation of Concerns): Activity/View seharusnya hanya fokus menampilkan UI, tidak boleh tahu tentang detail teknis seperti kode HTTP, struktur JSON mentah, atau library Retrofit (ApiResponse).
+
+Keamanan & Konsistensi State: Dengan mengembalikan tipe domain khusus (seperti FilmListData atau FilmUiState), Repository memastikan bahwa View hanya menerima data yang sudah valid dan siap pakai. Jika API berubah strukturnya, cukup ubah di Repository tanpa perlu menyentuh kode Activity.
+
+Error Handling Terpusat: Repository dapat menangani error jaringan atau parsing di satu tempat dan meneruskannya sebagai state yang konsisten (misalnya UiState.Error), sehingga Activity tidak perlu menulis logika penanganan error API berulang-ulang.
